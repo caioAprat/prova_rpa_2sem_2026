@@ -76,9 +76,13 @@ def _executar_lote() -> ResultadoEtapa:
     from modules.lote import executar_lote
     from modules.logs import configurar_logging
 
-    config = carregar_configuracao("lote")
     saida = Path(__file__).resolve().parent / "saida"
-    logger = configurar_logging(saida / "logs" / "robo.log")
+    try:
+        config = carregar_configuracao("lote")
+        logger = configurar_logging(saida / "logs" / "robo.log")
+    except (ErroConfiguracao, OSError):
+        (saida / "lote_resultado.csv").unlink(missing_ok=True)
+        raise
     return executar_lote(config, saida, logger.getChild("lote"))
 
 
@@ -114,14 +118,40 @@ def _executar_faturas() -> ResultadoEtapa:
     return executar_faturas(config, saida, logger.getChild("faturas"))
 
 
+def _executar_erp() -> ResultadoEtapa:
+    from pathlib import Path
+
+    from modules.erp import executar_erp
+    from modules.logs import configurar_logging
+
+    robo = Path(__file__).resolve().parent
+    saida = robo / "saida"
+    try:
+        config = carregar_configuracao("erp")
+        logger = configurar_logging(saida / "logs" / "robo.log", segredos=[str(config["ERP_TOKEN"])])
+    except (ErroConfiguracao, OSError):
+        (saida / "lancamentos_erp.csv").unlink(missing_ok=True)
+        raise
+    return executar_erp(config, saida, robo / "estado" / "estado.json", logger.getChild("erp"))
+
+
 def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Robô de Contas a Pagar")
     parser.add_argument("comando", nargs="?", choices=COMANDOS)
+    parser.add_argument("--limpar-estado", action="store_true")
     try:
         args = parser.parse_args(argv)
     except SystemExit as erro:
         return erro.code
-    etapas = {"lote": _executar_lote, "catalogo": _executar_catalogo, "faturas": _executar_faturas} if etapas is None else etapas
+    if args.limpar_estado and args.comando != "tudo":
+        print("--limpar-estado só pode ser usado com tudo.", file=sys.stderr)
+        return 2
+    if args.limpar_estado:
+        print("tudo --limpar-estado indisponível nesta etapa; estado preservado.", file=sys.stderr)
+        return 1
+    if etapas is None:
+        etapas = {"lote": _executar_lote, "catalogo": _executar_catalogo,
+                  "faturas": _executar_faturas, "erp": _executar_erp}
     try:
         return menu(etapas) if args.comando is None else executar_comando(args.comando, etapas)
     except KeyboardInterrupt:
