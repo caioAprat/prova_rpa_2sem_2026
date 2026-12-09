@@ -1,0 +1,13 @@
+.env
+.venv/
+venv/
+estado/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+saida/logs/
+*.log
+*.log.[0-9]*
+*.tmp
+*.temp
+~$*

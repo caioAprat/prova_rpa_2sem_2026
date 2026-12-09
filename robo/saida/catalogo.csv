@@ -1,0 +1,28 @@
+sku,nome,fornecedor,preco,em_promocao
+SKU-1001,Cadeira ergonomica Pro,Brilho Servicos de Limpeza ME,999.90,sim
+SKU-1002,"Mesa de escritorio 1,40m",Delta Papelaria e Escritorio Ltda,879.00,nao
+SKU-1003,Resma papel A4 (500 fls),Delta Papelaria e Escritorio Ltda,27.50,sim
+SKU-1004,Toner compativel HP 85A,Delta Papelaria e Escritorio Ltda,89.90,nao
+SKU-1005,"Notebook 14"" i5 16GB",Alfa Tecnologia Ltda,4599.00,sim
+SKU-1006,"Monitor 24"" Full HD",Alfa Tecnologia Ltda,899.90,nao
+SKU-1007,Roteador Wi-Fi 6,Fibra Redes e Telecom Ltda,459.00,nao
+SKU-1008,Switch 24 portas gigabit,Fibra Redes e Telecom Ltda,1199.00,sim
+SKU-1009,Kit limpeza multiuso (12 un.),Brilho Servicos de Limpeza ME,74.90,nao
+SKU-1010,Desinfetante 5L,Brilho Servicos de Limpeza ME,24.90,sim
+SKU-1011,Pallet de madeira PBR,Caminho Certo Logistica SA,65.00,nao
+SKU-1012,Caixa de papelao 60x40x40,Giro Transportes Ltda,7.80,nao
+SKU-1013,Fita adesiva transparente 48mm,Giro Transportes Ltda,5.20,sim
+SKU-1014,Banner lona 2x1m,Horizonte Midia Ltda,189.00,nao
+SKU-1015,Pacote 1000 cartoes de visita,Eco Marketing Digital Ltda,99.00,sim
+SKU-1016,Webcam Full HD,Alfa Tecnologia Ltda,349.90,nao
+SKU-1017,Headset USB com microfone,Alfa Tecnologia Ltda,179.00,sim
+SKU-1018,Cabo de rede Cat6 (caixa 305m),Fibra Redes e Telecom Ltda,1099.00,nao
+SKU-1019,Pano microfibra (pacote 10),Brilho Servicos de Limpeza ME,39.90,nao
+SKU-1020,Carrinho de carga 300kg,Caminho Certo Logistica SA,1390.00,sim
+SKU-1021,Etiqueta termica 100x150 (rolo),Giro Transportes Ltda,54.90,nao
+SKU-1022,Gestao de anuncios (pacote mensal),Horizonte Midia Ltda,2500.00,nao
+SKU-1023,Filme stretch 50cm,Caminho Certo Logistica SA,38.90,sim
+SKU-1024,Grampeador de mesa,Delta Papelaria e Escritorio Ltda,45.90,nao
+SKU-1025,Licenca antivirus (anual),Alfa Tecnologia Ltda,129.00,sim
+SKU-1026,Agenda corporativa personalizada,Eco Marketing Digital Ltda,58.00,nao
+SKU-1027,Luva nitrilica (caixa 100),Brilho Servicos de Limpeza ME,49.90,nao
