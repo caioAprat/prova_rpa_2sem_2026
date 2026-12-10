@@ -43,7 +43,7 @@ class TestCli(unittest.TestCase):
         self.assertNotIn("Traceback", erros)
 
     def test_comandos_indisponiveis(self):
-        for nome in ("desktop", "email", "tudo"):
+        for nome in ("email", "tudo"):
             with self.subTest(nome=nome):
                 codigo, saida, erros = self.chamar([nome])
                 self.assertEqual((codigo, saida), (1, ""))

@@ -259,6 +259,19 @@ class TestPortal(unittest.TestCase):
         executar.assert_not_called()
         self.assertEqual(estado.consultar(item.numero)["fase"], "enviando")
 
+    def test_operacoes_incertas_ausentes_exigem_conciliacao(self):
+        for numero, fase in (("FT-10", "enviando"), ("FT-11", "incerto"), ("FT-12", "concluido")):
+            item = pendencia(numero)
+            self.estado.guardar_aprovacao(numero, item.impressao("CC-100"), fase, "CC-100",
+                                          "PRT-LIDO" if fase == "concluido" else "")
+        executar = Mock()
+        with self.assertLogs(self.logger, "ERROR") as logs:
+            linhas, falhas = processar_aprovacoes([], self.estado, Decimal(10000), executar, self.logger)
+        self.assertEqual(linhas, [("FT-12", "CC-100", "APROVADA", "PRT-LIDO")])
+        self.assertEqual(falhas, 2)
+        self.assertTrue(all("conciliação necessária" in linha for linha in logs.output))
+        executar.assert_not_called()
+
     def test_migracao_preserva_confirmacoes_erp_e_portal_na_mesma_gravacao(self):
         escopo_erp = "http://127.0.0.1/api/erp"
         escopo = sha256(escopo_erp.encode()).hexdigest()

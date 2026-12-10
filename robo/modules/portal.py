@@ -287,8 +287,13 @@ def processar_aprovacoes(
 
     presentes = {item.numero for item in itens}
     for numero, registro in estado.registros().items():
-        if numero not in presentes and registro["fase"] == "concluido":
+        if numero in presentes:
+            continue
+        if registro["fase"] == "concluido":
             resultados.append((numero, registro["centro_custo"], "APROVADA", registro["protocolo"]))
+        else:
+            logger.error("%s: operação não concluída ausente da listagem; conciliação necessária.", numero)
+            falhas += 1
     return resultados, falhas
 
 

@@ -153,6 +153,20 @@ def _executar_portal() -> ResultadoEtapa:
     return executar_portal(config, saida, robo / "estado" / "estado.json", logger.getChild("portal"))
 
 
+def _executar_desktop() -> ResultadoEtapa:
+    from pathlib import Path
+
+    from modules.desktop import executar_desktop
+    from modules.logs import configurar_logging
+
+    config = carregar_configuracao("desktop")
+    if config["MODO_PRODUCAO"]:
+        return ResultadoEtapa(Situacao.FALHA, "O desktop desta etapa usa somente o ERP simulado.")
+    saida = Path(__file__).resolve().parent / "saida"
+    logger = configurar_logging(saida / "logs" / "robo.log")
+    return executar_desktop(config, saida, logger.getChild("desktop"))
+
+
 def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Robô de Contas a Pagar")
     parser.add_argument("comando", nargs="?", choices=COMANDOS)
@@ -170,7 +184,7 @@ def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | Non
     if etapas is None:
         etapas = {"lote": _executar_lote, "catalogo": _executar_catalogo,
                   "faturas": _executar_faturas, "erp": _executar_erp,
-                  "portal": _executar_portal}
+                  "portal": _executar_portal, "desktop": _executar_desktop}
     try:
         return menu(etapas) if args.comando is None else executar_comando(args.comando, etapas)
     except KeyboardInterrupt:
