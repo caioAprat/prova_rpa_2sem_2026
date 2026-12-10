@@ -205,10 +205,16 @@ def _capturar(gui, janela, clipboard, destino: Path) -> str:
     return resultado.stdout.strip()
 
 
+def invalidar_evidencias(saida: Path) -> None:
+    for etapa in ("antes", "depois"):
+        (saida / "evidencias" / f"desktop_{etapa}.png").unlink(missing_ok=True)
+
+
 def executar_desktop(
     config: Mapping[str, TIPO_CONFIG], saida: Path, logger: Logger
 ) -> ResultadoEtapa:
     try:
+        invalidar_evidencias(saida)
         pagamentos = ler_pagamentos(saida / "lote_resultado.csv")
     except (OSError, UnicodeError, csv.Error, ErroDesktop) as erro:
         mensagem = str(erro) if isinstance(erro, ErroDesktop) else "CSV de lotes ausente ou inválido."
@@ -235,8 +241,7 @@ def executar_desktop(
             pasta.mkdir(parents=True, exist_ok=True)
             texto_original = clipboard.paste()
             caminho_em_uso = True
-            for caminho in (antes, depois, captura_temp):
-                caminho.unlink(missing_ok=True)
+            captura_temp.unlink(missing_ok=True)
             status = _capturar(gui, janela, clipboard, captura_temp)
             captura_temp.replace(antes)
             for item in pagamentos:

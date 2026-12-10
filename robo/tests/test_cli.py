@@ -45,7 +45,7 @@ class TestCli(unittest.TestCase):
     def test_comandos_indisponiveis(self):
         for nome in ("email", "tudo"):
             with self.subTest(nome=nome):
-                codigo, saida, erros = self.chamar([nome])
+                codigo, saida, erros = self.chamar([nome], {})
                 self.assertEqual((codigo, saida), (1, ""))
                 self.assertIn(nome, erros)
 
@@ -55,11 +55,10 @@ class TestCli(unittest.TestCase):
 
         def executar(nome):
             realizadas.append(nome)
-            situacao = Situacao.PARCIAL if nome == "lote" else Situacao.CONCLUIDA
-            return ResultadoEtapa(situacao, "resultado sintético")
+            return ResultadoEtapa(Situacao.CONCLUIDA, "resultado sintético")
 
         etapas = {nome: (lambda nome=nome: executar(nome)) for nome in (*ordem, "desktop")}
-        self.assertEqual(self.chamar(["tudo"], etapas)[0], 1)
+        self.assertEqual(self.chamar(["tudo"], etapas)[0], 0)
         self.assertEqual(realizadas, list(ordem))
 
     def test_tudo_indisponivel_nao_inicia_execucao_parcial(self):
@@ -111,3 +110,68 @@ class TestCli(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertNotIn("pessoa@example.invalid", erros)
         self.assertNotIn("token-sintetico", erros)
+
+
+    def test_bloqueia_consumidores_e_continua_independentes(self):
+        for falha, bloqueadas in (("faturas", {"erp", "email"}), ("catalogo", {"email"}), ("lote", {"email"})):
+            with self.subTest(falha=falha):
+                chamadas = []
+                def executar(nome):
+                    chamadas.append(nome)
+                    return ResultadoEtapa(Situacao.PARCIAL if nome == falha else Situacao.CONCLUIDA, "teste")
+                etapas = {n: (lambda n=n: executar(n)) for n in main.ORDEM_TUDO}
+                codigo, _, stderr = self.chamar(["tudo"], etapas)
+                self.assertEqual(codigo, 1)
+                self.assertEqual(chamadas, [n for n in main.ORDEM_TUDO if n not in bloqueadas])
+                for nome in bloqueadas:
+                    self.assertIn(f"{nome}: ignorado", stderr)
+
+    def test_limpeza_valida_antes_de_excluir_e_usa_trava(self):
+        from modules.estado import bloquear_execucao
+        from threading import Thread
+        with TemporaryDirectory() as d:
+            robo = Path(d)
+            estado = robo / "estado" / "estado.json"
+            estado.parent.mkdir()
+            estado.write_text("sentinela", encoding="utf-8")
+            cfg = {"MODO_PRODUCAO": False, "SMTP_HOST": "localhost",
+                   "PORTAL_URL": "http://localhost/portal/login.html", "DIRETORIO_LOTES": robo,
+                   "DIRETORIO_FATURAS": robo, "ARQUIVO_FORNECEDORES": robo / "ausente"}
+            chamadas = []
+            def executar():
+                with bloquear_execucao(estado):
+                    self.assertFalse(estado.exists())
+                    chamadas.append(True)
+                    return ResultadoEtapa(Situacao.CONCLUIDA, "teste")
+            etapas = dict.fromkeys(main.ORDEM_TUDO, executar)
+            with patch("main.__file__", str(robo / "main.py")), patch("main.carregar_configuracao", return_value=cfg):
+                self.assertEqual(self.chamar(["tudo", "--limpar-estado"], etapas)[0], 2)
+                self.assertEqual(estado.read_text(encoding="utf-8"), "sentinela")
+                cfg["ARQUIVO_FORNECEDORES"] = estado
+                codigos = []
+                with bloquear_execucao(estado):
+                    thread = Thread(target=lambda: codigos.append(self.chamar(["tudo", "--limpar-estado"], etapas)[0]))
+                    thread.start()
+                    thread.join(timeout=3)
+                    self.assertFalse(thread.is_alive())
+                    self.assertEqual(codigos, [2])
+                    self.assertTrue(estado.exists())
+                self.assertEqual(self.chamar(["tudo", "--limpar-estado"], etapas)[0], 0)
+            self.assertEqual(len(chamadas), 6)
+
+    def test_faturas_falha_remove_csv_erp_antigo(self):
+        with TemporaryDirectory() as d:
+            robo = Path(d)
+            arq = robo / "saida" / "lancamentos_erp.csv"
+            arq.parent.mkdir()
+            arq.write_text("antigo", encoding="utf-8")
+            etapas = dict.fromkeys(main.ORDEM_TUDO, lambda: ResultadoEtapa(Situacao.CONCLUIDA, "teste"))
+            etapas["faturas"] = lambda: ResultadoEtapa(Situacao.FALHA, "teste")
+            with patch("main.__file__", str(robo / "main.py")), patch("main.carregar_configuracao", return_value={
+                "MODO_PRODUCAO": False, "SMTP_HOST": "localhost",
+                "PORTAL_URL": "http://localhost/portal/login.html", "ERP_API_URL": "http://localhost/erp",
+            }):
+                saida = io.StringIO()
+                with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
+                    self.assertEqual(main.executar_comando("tudo", etapas), 1)
+            self.assertFalse(arq.exists())

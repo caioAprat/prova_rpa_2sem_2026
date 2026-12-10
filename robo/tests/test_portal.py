@@ -282,7 +282,7 @@ class TestPortal(unittest.TestCase):
         portal = EstadoExecucao(self.arquivo_estado, ESCOPO, "portal")
         processar_aprovacoes([pendencia()], portal, Decimal(500), self.aprovar_simulado, self.logger)
         armazenado = json.loads(self.arquivo_estado.read_text(encoding="utf-8"))
-        self.assertEqual(armazenado["versao"], 2)
+        self.assertEqual(armazenado["versao"], 3)
         self.assertEqual(armazenado["erp"], erp)
         self.assertEqual(EstadoExecucao(self.arquivo_estado, escopo_erp).consultar("NF-2031-0001"), item)
 

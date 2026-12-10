@@ -163,10 +163,21 @@ class TestERP(unittest.TestCase):
         self.assertEqual(self.arquivo_estado.read_text(), "{")
 
     def test_estado_lock_exclusivo(self):
-        with bloquear_execucao(self.arquivo_estado):
-            with self.assertRaises(ErroEstado):
+        bloqueada = []
+        def tentar():
+            try:
                 with bloquear_execucao(self.arquivo_estado):
-                    self.fail("duas execuções tomaram a trava")
+                    bloqueada.append(False)
+            except ErroEstado:
+                bloqueada.append(True)
+        with bloquear_execucao(self.arquivo_estado):
+            # Tudo e seus módulos chamam a mesma trava na thread orquestradora.
+            with bloquear_execucao(self.arquivo_estado):
+                thread = Thread(target=tentar)
+                thread.start()
+                thread.join(timeout=3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(bloqueada, [True])
         with bloquear_execucao(self.arquivo_estado):
             pass
 
@@ -259,5 +270,5 @@ class TestERP(unittest.TestCase):
                     saida.write_text("antigo", encoding="utf-8")
                     self.assertEqual(main.main([comando]), 2)
                     self.assertFalse(saida.exists())
-            self.assertEqual(main.main(["tudo", "--limpar-estado"]), 1)
+            self.assertEqual(main.main(["tudo", "--limpar-estado"], etapas={}), 1)
         self.assertEqual(self.arquivo_estado.read_text(), "sentinela")

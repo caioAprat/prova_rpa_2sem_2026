@@ -205,6 +205,23 @@ class TestComando(unittest.TestCase):
         self.assertIn("2 não processado(s)", resultado.mensagem)
         self.gui.write.assert_not_called()
 
+    def test_invalida_capturas_antigas_sem_janela_sem_itens_ou_csv(self):
+        for modo in ("sem_janela", "sem_itens", "sem_csv"):
+            with self.subTest(modo=modo):
+                pasta = self.saida / "evidencias"
+                pasta.mkdir(exist_ok=True)
+                for n in ("desktop_antes.png", "desktop_depois.png"):
+                    (pasta / n).write_bytes(b"antiga")
+                self.escrever(0 if modo == "sem_itens" else 1)
+                if modo == "sem_csv":
+                    self.csv.unlink()
+                self.gui.getWindowsWithTitle.return_value = []
+                with patch.dict(sys.modules, {"pyautogui": self.gui, "pyperclip": self.clip}):
+                    resposta = executar_desktop(self.config, self.saida, self.logger)
+                self.assertEqual(resposta.codigo, 0 if modo == "sem_itens" else 1)
+                self.assertEqual(list(pasta.iterdir()), [])
+                self.gui.write.assert_not_called()
+
     def test_capturas_antes_depois_pausa_failsafe_e_contagens(self):
         self.escrever(2)
         evento = []

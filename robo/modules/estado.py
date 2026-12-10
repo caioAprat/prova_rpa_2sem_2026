@@ -6,15 +6,33 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Lock
+from threading import Lock, local
 
 
 class ErroEstado(ValueError):
     """Estado não confiável ou em uso."""
 
 
+_travas_locais = local()
+
+
 @contextmanager
 def bloquear_execucao(caminho: Path):
+    caminho = caminho.resolve()
+    ativas = getattr(_travas_locais, "caminhos", set())
+    if caminho in ativas:
+        yield
+        return
+    with _trava_sistema(caminho):
+        _travas_locais.caminhos = ativas | {caminho}
+        try:
+            yield
+        finally:
+            _travas_locais.caminhos = ativas
+
+
+@contextmanager
+def _trava_sistema(caminho: Path):
     caminho.parent.mkdir(parents=True, exist_ok=True)
     # A trava pertence ao processo. O SO a libera mesmo após encerramento forçado.
     with caminho.with_suffix(".lock").open("a+b") as arquivo:
@@ -51,7 +69,7 @@ class EstadoExecucao:
         self.caminho = caminho
         self.escopo = sha256(destino.encode("utf-8")).hexdigest()
         self.trava = Lock()
-        if dominio not in ("erp", "portal"):
+        if dominio not in ("erp", "portal", "email"):
             raise ErroEstado("Domínio de estado inválido.")
         self.dominio = dominio
         try:
@@ -64,13 +82,16 @@ class EstadoExecucao:
         if (isinstance(self.dados, dict) and set(self.dados) == {"versao", "erp"}
                 and type(self.dados["versao"]) is int and self.dados["versao"] == 1):
             self.dados = {"versao": 2, "erp": self.dados["erp"], "portal": {}}
+        if (isinstance(self.dados, dict) and set(self.dados) == {"versao", "erp", "portal"}
+                and type(self.dados["versao"]) is int and self.dados["versao"] == 2):
+            self.dados = {**self.dados, "versao": 3, "email": {}}
         self._validar()
 
     def _validar(self) -> None:
-        if (not isinstance(self.dados, dict) or set(self.dados) != {"versao", "erp", "portal"}
-                or type(self.dados["versao"]) is not int or self.dados["versao"] != 2):
+        if (not isinstance(self.dados, dict) or set(self.dados) != {"versao", "erp", "portal", "email"}
+                or type(self.dados["versao"]) is not int or self.dados["versao"] != 3):
             raise ErroEstado("Formato de estado inválido.")
-        for dominio, campos in (("erp", {"id_erp"}), ("portal", {"centro_custo", "protocolo"})):
+        for dominio, campos in (("erp", {"id_erp"}), ("portal", {"centro_custo", "protocolo"}), ("email", set())):
             if not isinstance(self.dados[dominio], dict):
                 raise ErroEstado("Formato de estado inválido.")
             for escopo, itens in self.dados[dominio].items():
@@ -104,6 +125,9 @@ class EstadoExecucao:
                          centro_custo: str, protocolo: str = "") -> None:
         self._alterar(numero, {"fase": fase, "impressao": impressao,
                               "centro_custo": centro_custo, "protocolo": protocolo})
+
+    def guardar_email(self, chave: str, fase: str) -> None:
+        self._alterar(chave, {"fase": fase, "impressao": chave})
 
     def remover(self, numero: str) -> None:
         self._alterar(numero, None)

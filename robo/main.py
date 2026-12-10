@@ -2,7 +2,9 @@
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 from config.configuracao import ErroConfiguracao, carregar_configuracao, linhas_configuracao
 from modules.logs import mascarar
@@ -14,7 +16,8 @@ ORDEM_TUDO = ("lote", "catalogo", "faturas", "erp", "portal", "email")
 Etapa = Callable[[], ResultadoEtapa]
 
 
-def executar_comando(comando: str, etapas: Mapping[str, Etapa]) -> int:
+def executar_comando(comando: str, etapas: Mapping[str, Etapa], *,
+                     validar_fluxo: bool = True, limpar_estado: bool = False) -> int:
     if comando == "config":
         try:
             for linha in linhas_configuracao(carregar_configuracao()):
@@ -25,14 +28,7 @@ def executar_comando(comando: str, etapas: Mapping[str, Etapa]) -> int:
         return 0
 
     if comando == "tudo":
-        faltantes = [nome for nome in ORDEM_TUDO if nome not in etapas]
-        if faltantes:
-            print(f"Comando 'tudo' indisponível: {', '.join(faltantes)}.", file=sys.stderr)
-            return 1
-        codigo = 0
-        for nome in ORDEM_TUDO:
-            codigo = max(codigo, executar_comando(nome, etapas))
-        return codigo
+        return _executar_tudo(etapas, validar_fluxo=validar_fluxo, limpar_estado=limpar_estado)
 
     etapa = etapas.get(comando)
     if etapa is None:
@@ -52,7 +48,60 @@ def executar_comando(comando: str, etapas: Mapping[str, Etapa]) -> int:
     return resultado.codigo
 
 
-def menu(etapas: Mapping[str, Etapa]) -> int:
+def _sequencia(etapas: Mapping[str, Etapa], saida: Path | None = None) -> int:
+    codigos = {}
+    dependencias = {"erp": ("faturas",), "email": ORDEM_TUDO[:-1]}
+    for nome in ORDEM_TUDO:
+        bloqueios = [d for d in dependencias.get(nome, ()) if codigos[d] != 0]
+        if bloqueios:
+            print(f"{nome}: ignorado por falha em {', '.join(bloqueios)}.", file=sys.stderr)
+            if nome == "erp" and saida is not None:
+                (saida / "lancamentos_erp.csv").unlink(missing_ok=True)
+            codigos[nome] = 1
+        else:
+            codigos[nome] = executar_comando(nome, etapas)
+    return max(codigos.values())
+
+
+def _executar_tudo(etapas: Mapping[str, Etapa], *, validar_fluxo: bool, limpar_estado: bool) -> int:
+    faltantes = [nome for nome in ORDEM_TUDO if nome not in etapas]
+    if faltantes:
+        print(f"Comando 'tudo' indisponível: {', '.join(faltantes)}.", file=sys.stderr)
+        return 1
+    if not validar_fluxo and not limpar_estado:
+        return _sequencia(etapas)
+
+    from modules.email_resumo import validar_smtp_local
+    from modules.estado import ErroEstado, EstadoExecucao, bloquear_execucao
+
+    robo = Path(__file__).resolve().parent
+    estado = robo / "estado" / "estado.json"
+    try:
+        config = carregar_configuracao("tudo")
+        validar_smtp_local(config)
+        if urlsplit(str(config["PORTAL_URL"])).hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("O portal da simulação precisa usar servidor local.")
+        if limpar_estado:
+            if (not Path(str(config["DIRETORIO_LOTES"])).is_dir()
+                    or not Path(str(config["DIRETORIO_FATURAS"])).is_dir()
+                    or not Path(str(config["ARQUIVO_FORNECEDORES"])).is_file()):
+                raise ValueError("Entradas do fluxo indisponíveis. O estado foi preservado.")
+        with bloquear_execucao(estado):
+            if limpar_estado:
+                estado.unlink(missing_ok=True)
+                print("Estado local limpo. Os registros dos simuladores não foram apagados.")
+            else:
+                EstadoExecucao(estado, str(config["ERP_API_URL"]))
+            return _sequencia(etapas, robo / "saida")
+    except (ErroConfiguracao, ErroEstado, ValueError) as erro:
+        print(f"tudo: {erro}", file=sys.stderr)
+        return 2
+    except OSError:
+        print("tudo: falha de acesso aos arquivos do fluxo.", file=sys.stderr)
+        return 1
+
+
+def menu(etapas: Mapping[str, Etapa], *, validar_fluxo: bool = True) -> int:
     while True:
         for numero, comando in enumerate(COMANDOS, 1):
             print(f"{numero} - {comando}")
@@ -67,7 +116,7 @@ def menu(etapas: Mapping[str, Etapa]) -> int:
         if opcao not in opcoes:
             print("Opção inválida.", file=sys.stderr)
             continue
-        executar_comando(opcoes[opcao], etapas)
+        executar_comando(opcoes[opcao], etapas, validar_fluxo=validar_fluxo)
 
 
 def _executar_lote() -> ResultadoEtapa:
@@ -156,15 +205,32 @@ def _executar_portal() -> ResultadoEtapa:
 def _executar_desktop() -> ResultadoEtapa:
     from pathlib import Path
 
-    from modules.desktop import executar_desktop
+    from modules.desktop import executar_desktop, invalidar_evidencias
     from modules.logs import configurar_logging
 
-    config = carregar_configuracao("desktop")
-    if config["MODO_PRODUCAO"]:
-        return ResultadoEtapa(Situacao.FALHA, "O desktop desta etapa usa somente o ERP simulado.")
     saida = Path(__file__).resolve().parent / "saida"
-    logger = configurar_logging(saida / "logs" / "robo.log")
+    try:
+        config = carregar_configuracao("desktop")
+        logger = configurar_logging(saida / "logs" / "robo.log")
+    except (ErroConfiguracao, OSError):
+        invalidar_evidencias(saida)
+        raise
+    if config["MODO_PRODUCAO"]:
+        invalidar_evidencias(saida)
+        return ResultadoEtapa(Situacao.FALHA, "O desktop desta etapa usa somente o ERP simulado.")
     return executar_desktop(config, saida, logger.getChild("desktop"))
+
+
+def _executar_email() -> ResultadoEtapa:
+    from modules.email_resumo import executar_email
+    from modules.logs import configurar_logging
+
+    robo = Path(__file__).resolve().parent
+    saida = robo / "saida"
+    config = carregar_configuracao("email")
+    logger = configurar_logging(saida / "logs" / "robo.log",
+                                segredos=[str(config["SMTP_USUARIO"]), str(config["SMTP_SENHA"])])
+    return executar_email(config, saida, robo / "estado" / "estado.json", logger.getChild("email"))
 
 
 def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | None = None) -> int:
@@ -178,15 +244,16 @@ def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | Non
     if args.limpar_estado and args.comando != "tudo":
         print("--limpar-estado só pode ser usado com tudo.", file=sys.stderr)
         return 2
-    if args.limpar_estado:
-        print("tudo --limpar-estado indisponível nesta etapa; estado preservado.", file=sys.stderr)
-        return 1
+    validar_fluxo = etapas is None
     if etapas is None:
         etapas = {"lote": _executar_lote, "catalogo": _executar_catalogo,
                   "faturas": _executar_faturas, "erp": _executar_erp,
-                  "portal": _executar_portal, "desktop": _executar_desktop}
+                  "portal": _executar_portal, "desktop": _executar_desktop, "email": _executar_email}
     try:
-        return menu(etapas) if args.comando is None else executar_comando(args.comando, etapas)
+        if args.comando is None:
+            return menu(etapas, validar_fluxo=validar_fluxo)
+        return executar_comando(args.comando, etapas, validar_fluxo=validar_fluxo,
+                                limpar_estado=args.limpar_estado)
     except KeyboardInterrupt:
         print("Execução interrompida.", file=sys.stderr)
         return 130
