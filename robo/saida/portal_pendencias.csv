@@ -1,0 +1,14 @@
+numero,fornecedor,cnpj,categoria,valor,vencimento
+FT-5001,Alfa Tecnologia Ltda,11.222.333/0001-81,Tecnologia,3200.00,02/12/2026
+FT-5002,Brilho Servicos de Limpeza ME,22.333.444/0001-81,Limpeza,980.50,03/12/2026
+FT-5003,Caminho Certo Logistica SA,33.444.555/0001-81,Logistica,15800.00,04/12/2026
+FT-5004,Delta Papelaria e Escritorio Ltda,44.555.666/0001-81,Escritorio,412.35,05/12/2026
+FT-5005,Eco Marketing Digital Ltda,55.666.777/0001-81,Marketing,6750.00,06/12/2026
+FT-5006,Fibra Redes e Telecom Ltda,66.777.888/0001-81,Tecnologia,10000.00,07/12/2026
+FT-5007,Giro Transportes Ltda,77.888.999/0001-81,Logistica,2210.10,08/12/2026
+FT-5008,Horizonte Midia Ltda,88.999.000/0001-98,Marketing,25000.00,09/12/2026
+FT-5009,Alfa Tecnologia Ltda,11.222.333/0001-81,Tecnologia,870.00,10/12/2026
+FT-5010,Brilho Servicos de Limpeza ME,22.333.444/0001-81,Limpeza,1430.00,11/12/2026
+FT-5011,Caminho Certo Logistica SA,33.444.555/0001-81,Logistica,5599.90,12/12/2026
+FT-5012,Eco Marketing Digital Ltda,55.666.777/0001-81,Marketing,10000.01,13/12/2026
+FT-5013,Giro Transportes Ltda,77.888.999/0001-81,Logistica,333.33,14/12/2026

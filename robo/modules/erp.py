@@ -143,25 +143,35 @@ def lancar(
             repetir = True
         except requests.ConnectionError as erro:
             repetir = _conexao_recusada(erro)
-        except requests.RequestException:
+        except Exception:
+            # Sem evidência de falha antes do envio, o desfecho é incerto.
             repetir = False
         else:
-            status = resposta.status_code
-            if status in (201, 409):
+            try:
+                status = resposta.status_code
+                if status in (201, 409):
+                    try:
+                        dados = resposta.json()
+                    except ValueError:
+                        dados = {}
+                    id_erp = dados.get("id_erp") if isinstance(dados, dict) else None
+                    id_erp = id_erp.strip() if isinstance(id_erp, str) else ""
+                    try:
+                        estado.guardar(numero, impressao, "concluido", id_erp)
+                    except OSError:
+                        logger.error("%s: resposta confirmada, mas a gravação local falhou; concilie.", numero)
+                        return numero, "FALHA", "", tentativas
+                    logger.info("%s: HTTP %d em %d tentativa(s).", numero, status, tentativas)
+                    return numero, ("LANCADO" if status == 201 else "JA_LANCADO"), id_erp, tentativas
+                repetir = status == 503
+            except Exception:
+                # O POST já foi contado. A intenção bloqueia reenvio se a persistência falhar.
                 try:
-                    dados = resposta.json()
-                except ValueError:
-                    dados = {}
-                id_erp = dados.get("id_erp") if isinstance(dados, dict) else None
-                id_erp = id_erp.strip() if isinstance(id_erp, str) else ""
-                try:
-                    estado.guardar(numero, impressao, "concluido", id_erp)
+                    estado.guardar(numero, impressao, "incerto")
                 except OSError:
-                    logger.error("%s: resposta confirmada, mas a gravação local falhou; concilie.", numero)
-                    return numero, "FALHA", "", tentativas
-                logger.info("%s: HTTP %d em %d tentativa(s).", numero, status, tentativas)
-                return numero, ("LANCADO" if status == 201 else "JA_LANCADO"), id_erp, tentativas
-            repetir = status == 503
+                    pass
+                logger.error("%s: falha ao interpretar a resposta; concilie.", numero)
+                return numero, "FALHA", "", tentativas
 
         definitiva = resposta is not None and resposta.status_code in (400, 401)
         try:

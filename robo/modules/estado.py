@@ -47,10 +47,13 @@ def _impressao_valida(valor: object) -> bool:
 
 
 class EstadoExecucao:
-    def __init__(self, caminho: Path, destino: str) -> None:
+    def __init__(self, caminho: Path, destino: str, dominio: str = "erp") -> None:
         self.caminho = caminho
         self.escopo = sha256(destino.encode("utf-8")).hexdigest()
         self.trava = Lock()
+        if dominio not in ("erp", "portal"):
+            raise ErroEstado("Domínio de estado inválido.")
+        self.dominio = dominio
         try:
             with caminho.open(encoding="utf-8") as arquivo:
                 self.dados = json.load(arquivo, object_pairs_hook=_unicos)
@@ -58,43 +61,61 @@ class EstadoExecucao:
             self.dados = {"versao": 1, "erp": {}}
         except (OSError, ValueError):
             raise ErroEstado("Estado ilegível. Reconcilie antes de reenviar.") from None
+        if (isinstance(self.dados, dict) and set(self.dados) == {"versao", "erp"}
+                and type(self.dados["versao"]) is int and self.dados["versao"] == 1):
+            self.dados = {"versao": 2, "erp": self.dados["erp"], "portal": {}}
         self._validar()
 
     def _validar(self) -> None:
-        if (not isinstance(self.dados, dict) or set(self.dados) != {"versao", "erp"}
-                or type(self.dados["versao"]) is not int or self.dados["versao"] != 1
-                or not isinstance(self.dados["erp"], dict)):
+        if (not isinstance(self.dados, dict) or set(self.dados) != {"versao", "erp", "portal"}
+                or type(self.dados["versao"]) is not int or self.dados["versao"] != 2):
             raise ErroEstado("Formato de estado inválido.")
-        for escopo, itens in self.dados["erp"].items():
-            if not _impressao_valida(escopo) or not isinstance(itens, dict):
-                raise ErroEstado("Escopo de estado inválido.")
-            for numero, item in itens.items():
-                if (not numero or not isinstance(item, dict)
-                        or set(item) != {"fase", "impressao", "id_erp"}
-                        or item["fase"] not in ("enviando", "concluido", "incerto")
-                        or not _impressao_valida(item["impressao"])
-                        or not isinstance(item["id_erp"], str)):
-                    raise ErroEstado("Registro inválido no estado.")
+        for dominio, campos in (("erp", {"id_erp"}), ("portal", {"centro_custo", "protocolo"})):
+            if not isinstance(self.dados[dominio], dict):
+                raise ErroEstado("Formato de estado inválido.")
+            for escopo, itens in self.dados[dominio].items():
+                if not _impressao_valida(escopo) or not isinstance(itens, dict):
+                    raise ErroEstado("Escopo de estado inválido.")
+                for numero, item in itens.items():
+                    if (not numero or not isinstance(item, dict)
+                            or set(item) != {"fase", "impressao"} | campos
+                            or item["fase"] not in ("enviando", "concluido", "incerto")
+                            or not _impressao_valida(item["impressao"])
+                            or not all(isinstance(item[c], str) for c in campos)):
+                        raise ErroEstado("Registro inválido no estado.")
+                    if dominio == "portal" and (not item["centro_custo"]
+                            or (item["fase"] == "concluido" and not item["protocolo"])):
+                        raise ErroEstado("Aprovação persistida inválida.")
+
+    def registros(self) -> dict[str, dict[str, str]]:
+        with self.trava:
+            return {n: item.copy() for n, item in
+                    self.dados[self.dominio].get(self.escopo, {}).items()}
 
     def consultar(self, numero: str) -> dict[str, str] | None:
         with self.trava:
-            item = self.dados["erp"].get(self.escopo, {}).get(numero)
+            item = self.dados[self.dominio].get(self.escopo, {}).get(numero)
             return item.copy() if item is not None else None
 
     def guardar(self, numero: str, impressao: str, fase: str, id_erp: str = "") -> None:
         self._alterar(numero, {"fase": fase, "impressao": impressao, "id_erp": id_erp})
+
+    def guardar_aprovacao(self, numero: str, impressao: str, fase: str,
+                         centro_custo: str, protocolo: str = "") -> None:
+        self._alterar(numero, {"fase": fase, "impressao": impressao,
+                              "centro_custo": centro_custo, "protocolo": protocolo})
 
     def remover(self, numero: str) -> None:
         self._alterar(numero, None)
 
     def _alterar(self, numero: str, item: dict[str, str] | None) -> None:
         with self.trava:
-            itens = self.dados["erp"].get(self.escopo, {}).copy()
+            itens = self.dados[self.dominio].get(self.escopo, {}).copy()
             if item is None:
                 itens.pop(numero, None)
             else:
                 itens[numero] = item
-            novos = {"versao": 1, "erp": {**self.dados["erp"], self.escopo: itens}}
+            novos = {**self.dados, self.dominio: {**self.dados[self.dominio], self.escopo: itens}}
             self.caminho.parent.mkdir(parents=True, exist_ok=True)
             nome = None
             try:

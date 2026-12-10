@@ -138,6 +138,19 @@ class TestERP(unittest.TestCase):
         self.assertEqual(self.chamar(sessao, g_alterada, estado=novo), (G.numero, "FALHA", "", 0))
         sessao.post.assert_not_called()
 
+    def test_worker_preserva_tentativa_quando_a_resposta_falha_inesperadamente(self):
+        with patch("modules.erp.requests.Session") as fabrica:
+            sessao = fabrica.return_value.__enter__.return_value
+            retorno = resp(201, "ERP-TESTE")
+            retorno.json.side_effect = RuntimeError("falha após o POST")
+            sessao.post.return_value = retorno
+            resultado = processar_fila([(F.numero, F)], self.estado, self.config, self.logger)
+            self.assertEqual(resultado, [(F.numero, "FALHA", "", 1)])
+            self.assertEqual(self.estado.consultar(F.numero)["fase"], "incerto")
+            self.assertEqual(processar_fila([(F.numero, F)], self.estado, self.config, self.logger),
+                             [(F.numero, "FALHA", "", 0)])
+            sessao.post.assert_called_once()
+
     def test_estado_ausente_corrompido_e_sem_reenvio(self):
         self.assertFalse(self.arquivo_estado.exists())
         self.arquivo_estado.parent.mkdir()

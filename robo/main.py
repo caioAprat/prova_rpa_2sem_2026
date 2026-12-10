@@ -135,6 +135,24 @@ def _executar_erp() -> ResultadoEtapa:
     return executar_erp(config, saida, robo / "estado" / "estado.json", logger.getChild("erp"))
 
 
+def _executar_portal() -> ResultadoEtapa:
+    from pathlib import Path
+
+    from modules.logs import configurar_logging
+    from modules.portal import executar_portal, invalidar_saidas
+
+    robo = Path(__file__).resolve().parent
+    saida = robo / "saida"
+    try:
+        config = carregar_configuracao("portal")
+        logger = configurar_logging(saida / "logs" / "robo.log",
+                                    segredos=[str(config["PORTAL_USUARIO"]), str(config["PORTAL_SENHA"])])
+    except (ErroConfiguracao, OSError):
+        invalidar_saidas(saida)
+        raise
+    return executar_portal(config, saida, robo / "estado" / "estado.json", logger.getChild("portal"))
+
+
 def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Robô de Contas a Pagar")
     parser.add_argument("comando", nargs="?", choices=COMANDOS)
@@ -151,7 +169,8 @@ def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | Non
         return 1
     if etapas is None:
         etapas = {"lote": _executar_lote, "catalogo": _executar_catalogo,
-                  "faturas": _executar_faturas, "erp": _executar_erp}
+                  "faturas": _executar_faturas, "erp": _executar_erp,
+                  "portal": _executar_portal}
     try:
         return menu(etapas) if args.comando is None else executar_comando(args.comando, etapas)
     except KeyboardInterrupt:
