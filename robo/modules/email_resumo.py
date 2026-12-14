@@ -24,7 +24,8 @@ from modules.erp import COLUNAS as ERP
 from modules.estado import ErroEstado, EstadoExecucao, bloquear_execucao
 from modules.faturas import CABECALHOS
 from modules.lote import SAIDA as LOTES
-from modules.portal import APROVACOES, PENDENCIAS
+from modules.tipos import APROVACOES_PORTAL as APROVACOES
+from modules.tipos import PENDENCIAS_PORTAL as PENDENCIAS
 from modules.tipos import ResultadoEtapa, Situacao
 
 

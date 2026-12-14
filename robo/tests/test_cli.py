@@ -19,6 +19,52 @@ class TestCli(unittest.TestCase):
             codigo = main.main(argumentos, etapas=etapas)
         return codigo, saida.getvalue(), erros.getvalue()
 
+    def test_tudo_trata_dependencia_ausente_sem_traceback(self):
+        for modulo in ("modules.estado", "modules.email_resumo"):
+            with self.subTest(modulo=modulo), TemporaryDirectory() as d, \
+                    patch("main.__file__", str(Path(d) / "main.py")), patch.dict(sys.modules, {modulo: None}):
+                codigo, _, erros = self.chamar(["tudo"])
+                self.assertEqual(codigo, 1)
+                self.assertIn("dependência", erros)
+                self.assertNotIn("Traceback", erros)
+
+    def test_tudo_distingue_saidas_anteriores_apos_falha_de_configuracao(self):
+        with TemporaryDirectory() as d, patch("main.__file__", str(Path(d) / "main.py")):
+            robo = Path(d)
+            saida = robo / "saida"
+            saida.mkdir()
+            arquivo = saida / "relatorio_faturas.xlsx"
+            arquivo.write_bytes(b"resultado anterior")
+            etapas = dict.fromkeys(main.ORDEM_TUDO, lambda: ResultadoEtapa(Situacao.CONCLUIDA, "teste"))
+            with patch("main.carregar_configuracao", side_effect=ErroConfiguracao("Configuração inválida.")):
+                codigo, _, erros = self.chamar(["tudo"])
+            self.assertEqual(codigo, 2)
+            self.assertIn("saídas", erros)
+            self.assertEqual(arquivo.read_bytes(), b"resultado anterior")
+            aviso = io.StringIO()
+            with contextlib.redirect_stderr(aviso), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main.executar_comando("email", etapas), 0)
+            self.assertIn("anteriores", aviso.getvalue())
+            cfg = {"MODO_PRODUCAO": False, "SMTP_HOST": "localhost", "ERP_API_URL": "http://localhost/erp",
+                   "PORTAL_URL": "http://localhost/portal/login.html"}
+            with patch("main.carregar_configuracao", return_value=cfg), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main.executar_comando("tudo", etapas), 0)
+            aviso = io.StringIO()
+            with contextlib.redirect_stderr(aviso), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main.executar_comando("email", etapas), 0)
+            self.assertNotIn("anteriores", aviso.getvalue())
+
+    def test_email_importa_sem_selenium_e_preserva_cabecalhos(self):
+        processo = subprocess.run(
+            [sys.executable, "-B", "-c", "import sys; sys.modules['selenium'] = None; "
+             "from modules.email_resumo import APROVACOES, PENDENCIAS; "
+             "assert APROVACOES == ('numero', 'centro_custo', 'status', 'protocolo'); "
+             "assert PENDENCIAS == ('numero', 'fornecedor', 'cnpj', 'categoria', 'valor', 'vencimento'); "
+             "assert 'modules.portal' not in sys.modules"],
+            cwd=Path(main.__file__).resolve().parent, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(processo.returncode, 0, processo.stderr)
+
     @patch("main.carregar_configuracao", return_value={"PORTAL_SENHA": "senha-sintetica", "MODO_PRODUCAO": False})
     def test_config(self, _):
         codigo, saida, erros = self.chamar(["config"])

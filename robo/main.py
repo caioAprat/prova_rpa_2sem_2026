@@ -35,10 +35,18 @@ def executar_comando(comando: str, etapas: Mapping[str, Etapa], *,
         print(f"Comando '{comando}' ainda não implementado.", file=sys.stderr)
         return 1
     try:
+        if comando == "email" and validar_fluxo:
+            print("email: execução isolada com os arquivos disponíveis em saida/.")
+            if _marcador_tudo(Path(__file__).resolve().parent).exists():
+                print("email: última tentativa de tudo incompleta. As saídas podem ser anteriores ou parciais.",
+                      file=sys.stderr)
         resultado = etapa()
     except ErroConfiguracao as erro:
         print(erro, file=sys.stderr)
         return 2
+    except ImportError:
+        print(f"Dependência indisponível na etapa '{comando}'. Confira requirements.txt.", file=sys.stderr)
+        return 1
     except Exception:
         # O ponto de entrada não imprime mensagens arbitrárias de integrações.
         print(f"Falha inesperada na etapa '{comando}'.", file=sys.stderr)
@@ -59,8 +67,12 @@ def _sequencia(etapas: Mapping[str, Etapa], saida: Path | None = None) -> int:
                 (saida / "lancamentos_erp.csv").unlink(missing_ok=True)
             codigos[nome] = 1
         else:
-            codigos[nome] = executar_comando(nome, etapas)
+            codigos[nome] = executar_comando(nome, etapas, validar_fluxo=False)
     return max(codigos.values())
+
+
+def _marcador_tudo(robo: Path) -> Path:
+    return robo / "estado" / "tudo_incompleto"
 
 
 def _executar_tudo(etapas: Mapping[str, Etapa], *, validar_fluxo: bool, limpar_estado: bool) -> int:
@@ -71,34 +83,49 @@ def _executar_tudo(etapas: Mapping[str, Etapa], *, validar_fluxo: bool, limpar_e
     if not validar_fluxo and not limpar_estado:
         return _sequencia(etapas)
 
-    from modules.email_resumo import validar_smtp_local
-    from modules.estado import ErroEstado, EstadoExecucao, bloquear_execucao
-
     robo = Path(__file__).resolve().parent
     estado = robo / "estado" / "estado.json"
+    marcador = _marcador_tudo(robo)
+    incompleto = False
     try:
-        config = carregar_configuracao("tudo")
-        validar_smtp_local(config)
-        if urlsplit(str(config["PORTAL_URL"])).hostname not in ("localhost", "127.0.0.1", "::1"):
-            raise ValueError("O portal da simulação precisa usar servidor local.")
-        if limpar_estado:
-            if (not Path(str(config["DIRETORIO_LOTES"])).is_dir()
-                    or not Path(str(config["DIRETORIO_FATURAS"])).is_dir()
-                    or not Path(str(config["ARQUIVO_FORNECEDORES"])).is_file()):
-                raise ValueError("Entradas do fluxo indisponíveis. O estado foi preservado.")
+        from modules.estado import EstadoExecucao, bloquear_execucao
+
         with bloquear_execucao(estado):
+            marcador.touch()
+            incompleto = True
+            from modules.email_resumo import validar_smtp_local
+
+            config = carregar_configuracao("tudo")
+            validar_smtp_local(config)
+            if urlsplit(str(config["PORTAL_URL"])).hostname not in ("localhost", "127.0.0.1", "::1"):
+                raise ValueError("O portal da simulação precisa usar servidor local.")
             if limpar_estado:
+                if (not Path(str(config["DIRETORIO_LOTES"])).is_dir()
+                        or not Path(str(config["DIRETORIO_FATURAS"])).is_dir()
+                        or not Path(str(config["ARQUIVO_FORNECEDORES"])).is_file()):
+                    raise ValueError("Entradas do fluxo indisponíveis. O estado foi preservado.")
                 estado.unlink(missing_ok=True)
                 print("Estado local limpo. Os registros dos simuladores não foram apagados.")
             else:
                 EstadoExecucao(estado, str(config["ERP_API_URL"]))
-            return _sequencia(etapas, robo / "saida")
-    except (ErroConfiguracao, ErroEstado, ValueError) as erro:
+            codigo = _sequencia(etapas, robo / "saida")
+            if codigo == 0:
+                marcador.unlink()
+                incompleto = False
+            return codigo
+    except ImportError:
+        print("tudo: dependência indisponível. Confira requirements.txt.", file=sys.stderr)
+        return 1
+    except (ErroConfiguracao, ValueError) as erro:
         print(f"tudo: {erro}", file=sys.stderr)
         return 2
     except OSError:
         print("tudo: falha de acesso aos arquivos do fluxo.", file=sys.stderr)
         return 1
+    finally:
+        if incompleto:
+            print("tudo: execução incompleta. As saídas disponíveis podem ser anteriores ou parciais.",
+                  file=sys.stderr)
 
 
 def menu(etapas: Mapping[str, Etapa], *, validar_fluxo: bool = True) -> int:

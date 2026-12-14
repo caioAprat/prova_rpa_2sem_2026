@@ -24,11 +24,11 @@ from selenium.webdriver.support.ui import Select, WebDriverWait
 from config.configuracao import TIPO_CONFIG
 from modules.estado import ErroEstado, EstadoExecucao, bloquear_execucao
 from modules.normalizacao import digitos_cnpj, formatar_cnpj, normalizar_data, normalizar_valor
+from modules.tipos import APROVACOES_PORTAL as APROVACOES
+from modules.tipos import PENDENCIAS_PORTAL as PENDENCIAS
 from modules.tipos import ResultadoEtapa, Situacao
 
 
-PENDENCIAS = ("numero", "fornecedor", "cnpj", "categoria", "valor", "vencimento")
-APROVACOES = ("numero", "centro_custo", "status", "protocolo")
 ARQUIVOS = {"portal_pendencias.csv": PENDENCIAS, "portal_aprovacoes.csv": APROVACOES}
 CENTROS = {"Tecnologia": "CC-100", "Limpeza": "CC-200", "Logistica": "CC-300",
            "Escritorio": "CC-400", "Marketing": "CC-500"}
