@@ -117,6 +117,15 @@ class TestEmail(unittest.TestCase):
                 finally:
                     p.write_bytes(original)
 
+    def test_aviso_de_procedencia_chega_ao_destinatario(self):
+        self.estado.parent.mkdir(parents=True, exist_ok=True)
+        (self.estado.parent / "tudo_incompleto").touch()
+        with patch("modules.email_resumo.smtplib.SMTP") as ctor:
+            smtp = self.smtp_mock(ctor)
+            self.assertEqual(self.resultado().codigo, 0)
+            enviada = BytesParser(policy=policy.default).parsebytes(smtp.data.call_args.args[0])
+            self.assertIn("anteriores ou parciais", enviada.get_body().get_content())
+
     def test_envio_persistido_sem_reenvio_com_excel_equivalente_e_ja_lancado(self):
         with patch("modules.email_resumo.smtplib.SMTP") as ctor:
             smtp = self.smtp_mock(ctor)

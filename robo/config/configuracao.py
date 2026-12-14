@@ -6,7 +6,6 @@ from os import environ
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from dotenv.parser import parse_stream
 
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -151,6 +150,10 @@ def carregar_configuracao(
 
 
 def _ler_env(caminho: Path) -> dict[str, str | None]:
+    try:
+        from dotenv.parser import parse_stream
+    except ImportError:
+        raise ErroConfiguracao("Dependência python-dotenv indisponível. Confira requirements.txt.") from None
     try:
         with caminho.open(encoding="utf-8-sig") as arquivo:
             valores = {}

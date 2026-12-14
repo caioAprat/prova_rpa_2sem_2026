@@ -65,6 +65,16 @@ class TestCli(unittest.TestCase):
         )
         self.assertEqual(processo.returncode, 0, processo.stderr)
 
+    def test_config_sem_dotenv_tem_diagnostico_controlado(self):
+        processo = subprocess.run(
+            [sys.executable, "-B", "-c", "import sys; sys.modules['dotenv']=None; "
+             "import main; raise SystemExit(main.main(['config']))"],
+            cwd=Path(main.__file__).resolve().parent, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(processo.returncode, 2)
+        self.assertIn("python-dotenv", processo.stderr)
+        self.assertNotIn("Traceback", processo.stderr)
+
     @patch("main.carregar_configuracao", return_value={"PORTAL_SENHA": "senha-sintetica", "MODO_PRODUCAO": False})
     def test_config(self, _):
         codigo, saida, erros = self.chamar(["config"])

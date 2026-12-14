@@ -1,5 +1,13 @@
 """Operação do ERP legado com teclado e mouse do PyAutoGUI."""
 
+from __future__ import annotations
+
+from types import ModuleType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pygetwindow import Win32Window
+
 from collections.abc import Mapping
 import csv
 from dataclasses import dataclass
@@ -56,13 +64,13 @@ def ler_pagamentos(caminho: Path) -> list[Pagamento]:
     return pagamentos
 
 
-def _foco(gui, janela) -> None:
+def _foco(gui: ModuleType, janela: Win32Window) -> None:
     gui.failSafeCheck()
     if gui.getActiveWindow() != janela:
         raise ErroDesktop("ERP perdeu o foco. Nenhuma outra tecla será enviada.")
 
 
-def localizar(gui, titulo: str):
+def localizar(gui: ModuleType, titulo: str) -> Win32Window:
     janelas = [j for j in gui.getWindowsWithTitle(titulo) if j.title == titulo]
     if len(janelas) != 1:
         raise ErroDesktop("Janela do ERP ausente ou ambígua.")
@@ -79,17 +87,17 @@ def localizar(gui, titulo: str):
     return janela
 
 
-def _tecla(gui, janela, tecla: str) -> None:
+def _tecla(gui: ModuleType, janela: Win32Window, tecla: str) -> None:
     _foco(gui, janela)
     gui.press(tecla)
 
 
-def _atalho(gui, janela, *teclas: str) -> None:
+def _atalho(gui: ModuleType, janela: Win32Window, *teclas: str) -> None:
     _foco(gui, janela)
     gui.hotkey(*teclas)
 
 
-def _ler_campo(gui, janela, clipboard) -> str:
+def _ler_campo(gui: ModuleType, janela: Win32Window, clipboard: ModuleType) -> str:
     clipboard.copy(MARCADOR_CLIPBOARD)
     _atalho(gui, janela, "ctrl", "a")
     _atalho(gui, janela, "ctrl", "c")
@@ -97,7 +105,7 @@ def _ler_campo(gui, janela, clipboard) -> str:
     return "" if texto == MARCADOR_CLIPBOARD else texto
 
 
-def _preencher(gui, janela, clipboard, item: Pagamento) -> None:
+def _preencher(gui: ModuleType, janela: Win32Window, clipboard: ModuleType, item: Pagamento) -> None:
     _foco(gui, janela)
     # Âncora relativa do campo ID no formulário fixo do simulador. Os demais campos usam TAB.
     x = janela.left + round(janela.width * .52)
@@ -115,11 +123,11 @@ def _preencher(gui, janela, clipboard, item: Pagamento) -> None:
             raise ErroDesktop("O campo exibido não corresponde ao valor digitado.")
 
 
-def _modais(gui) -> list:
+def _modais(gui: ModuleType) -> list:
     return [j for j in gui.getWindowsWithTitle(TITULO_ERRO) if j.title == TITULO_ERRO]
 
 
-def _salvar(gui, janela, clipboard, item: Pagamento) -> bool:
+def _salvar(gui: ModuleType, janela: Win32Window, clipboard: ModuleType, item: Pagamento) -> bool:
     _foco(gui, janela)
     if _modais(gui):
         raise ErroDesktop("Já existe um modal do ERP antes do salvamento.")
@@ -186,7 +194,7 @@ try {
 """
 
 
-def _capturar(gui, janela, clipboard, destino: Path) -> str:
+def _capturar(gui: ModuleType, janela: Win32Window, clipboard: ModuleType, destino: Path) -> str:
     clipboard.copy(MARCADOR_CLIPBOARD)
     _atalho(gui, janela, "alt", "printscreen")
     _foco(gui, janela)

@@ -125,6 +125,15 @@ class TestProcessamento(unittest.TestCase):
         self.assertEqual(sum(linha.startswith("WARNING:") for linha in logs.output), 2)
         self.assertNotIn("pessoa@example.invalid", "\n".join(logs.output))
 
+    def test_linha_com_coluna_extra_preserva_vizinhas(self):
+        self.escrever(1, f"x;{OUTRO};1;2032-02-29\ny;invalido;2;2032-02-29;extra\nz;{OUTRO};3;2032-02-29\n")
+        self.escrever(2)
+        self.escrever(3)
+        with self.assertLogs(self.logger, "ERROR"):
+            resultado = executar_lote(self.config, self.saida, self.logger)
+        self.assertEqual(resultado.codigo, 1)
+        self.assertEqual([r[1] for r in self.ler_saida()[1:]], ["x", "z"])
+
     def test_data_invalida_omite_so_a_linha_e_retorna_parcial(self):
         self.escrever(1, f"a;{OUTRO};1;2028-02-30\nb;{OUTRO};2;2028-02-29\n")
         self.escrever(2)
@@ -146,6 +155,8 @@ class TestProcessamento(unittest.TestCase):
         self.assertEqual(sum("Fim da tentativa" in linha for linha in logs.output), 3)
 
     def test_cadastro_ilegivel_falha_sem_csv(self):
+        self.saida.mkdir(parents=True, exist_ok=True)
+        (self.saida / "lote_resultado.csv").write_text("anterior", encoding="utf-8")
         self.cadastro.write_bytes(b"conteudo invalido")
         with self.assertLogs(self.logger, "ERROR"):
             resultado = executar_lote(self.config, self.saida, self.logger)

@@ -54,6 +54,8 @@ Portal e APIs usam os endereços do simulador original. Portal exige usuário e 
 
 ## Controles, riscos e retomada
 
+O servidor original não reconstitui seus índices em memória a partir dos arquivos JSONL quando inicia. Mesmo sem apagar os registros, o mesmo protocolo pode deixar de abrir. A API ERP também pode aceitar novamente um lançamento que constava do registro anterior. Os EML permanecem em disco. O estado local evita repetir o envio confirmado, mas sua confirmação histórica não comprova que o objeto remoto ainda existe. A equipe deve confrontar o histórico com o sistema antes de qualquer limpeza. Uma categoria sem centro de custo válido é uma falha de processamento que exige conciliação, distinta do encaminhamento por alçada.
+
 A gestão financeira determina os limites e quem pode alterá-los. Em uma empresa real, separar criação de fornecedor, lançamento, aprovação e liberação de pagamento reduz fraude e erro. Uma única identidade de robô com direito de lançar e aprovar pode transformar uma fatura incorreta em compromisso autorizado sem conferência independente. Controles recomendados incluem identidades de menor privilégio por função, aprovação humana para exceções, trilha de auditoria independente, dupla aprovação para casos de risco e conciliação periódica entre documentos e sistemas.
 
 ERP, portal e SMTP guardam intenção e confirmação onde a operação pode gerar duplicidade. O JSON é travado e cada confirmação é persistida de modo atômico no estado local. Se houver interrupção entre envio e confirmação local, o item incerto exige conciliação com o registro do simulador. Antes de reenviar, a operação deve conferir número, valores e ID do ERP, protocolo e centro do portal ou mensagem capturada pelo SMTP, conforme o caso.

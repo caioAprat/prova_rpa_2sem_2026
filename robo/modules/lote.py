@@ -69,7 +69,7 @@ def avaliar_pagamento(
     return "APROVADO", valor
 
 
-def ler_registros(caminho: Path) -> list[dict[str, str]]:
+def ler_registros(caminho: Path, logger: Logger) -> tuple[list[dict[str, str]], int]:
     with caminho.open(encoding="utf-8-sig", newline="") as arquivo:
         leitor = csv.DictReader(arquivo, delimiter=";", strict=True)
         cabecalho = [campo.strip() for campo in leitor.fieldnames or ()]
@@ -77,11 +77,14 @@ def ler_registros(caminho: Path) -> list[dict[str, str]]:
             raise ValueError("Cabeçalho inválido.")
         leitor.fieldnames = cabecalho
         registros = []
+        omitidos = 0
         for registro in leitor:
             if None in registro or any(valor is None for valor in registro.values()):
-                raise ValueError(f"Número de campos inválido na linha {leitor.line_num}.")
+                logger.error("%s linha %d: número de campos inválido.", caminho.name, leitor.line_num)
+                omitidos += 1
+                continue
             registros.append({campo: registro[campo].strip() for campo in ENTRADA})
-        return registros
+        return registros, omitidos
 
 
 def processar_lote(
@@ -136,6 +139,7 @@ def executar_lote(
     config: Mapping[str, TIPO_CONFIG], saida: Path, logger: Logger
 ) -> ResultadoEtapa:
     try:
+        (saida / "lote_resultado.csv").unlink(missing_ok=True)
         categorias = ler_categorias(Path(str(config["ARQUIVO_FORNECEDORES"])))
     except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException, ParseError):
         logger.error("Cadastro de fornecedores ausente, ilegível ou inválido.")
@@ -149,7 +153,8 @@ def executar_lote(
     for nome in LOTES:
         logger.info("Início da tentativa de leitura: %s", nome)
         try:
-            registros = ler_registros(diretorio / nome)
+            registros, malformados = ler_registros(diretorio / nome, logger)
+            omitidos += malformados
         except (OSError, ValueError, csv.Error) as erro:
             logger.error("Falha na leitura de %s (%s).", nome, type(erro).__name__)
             arquivos_com_erro += 1

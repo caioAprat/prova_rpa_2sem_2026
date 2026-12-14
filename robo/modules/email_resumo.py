@@ -66,7 +66,7 @@ def _ler_excel(anexo: bytes) -> dict[str, list[tuple]]:
         livro.close()
 
 
-def montar_mensagem(saida: Path, remetente: str, destinatario: str) -> tuple[EmailMessage, str]:
+def montar_mensagem(saida: Path, remetente: str, destinatario: str, *, aviso: str = "") -> tuple[EmailMessage, str]:
     lote = _ler_csv(saida, "lote_resultado.csv", LOTES)
     produtos = _ler_csv(saida, "catalogo.csv", CATALOGO)
     erp = _ler_csv(saida, "lancamentos_erp.csv", ERP)
@@ -111,7 +111,7 @@ def montar_mensagem(saida: Path, remetente: str, destinatario: str) -> tuple[Ema
     mensagem["Subject"] = ASSUNTO
     contagens = "\n".join(f"- {nome}: {status[nome]}" for nome in STATUS_LOTE)
     mensagem.set_content(
-        f"Pagamentos por status:\n{contagens}\n\n"
+        f"{aviso}Pagamentos por status:\n{contagens}\n\n"
         f"Faturas lançadas (incluindo já lançadas): {len(confirmados)}\n"
         f"Faturas com falha no ERP: {len(falhas)}\n"
         f"Faturas pendentes: {len(pendencias)}\n"
@@ -182,14 +182,17 @@ def _enviar(config: Mapping[str, TIPO_CONFIG], mensagem: EmailMessage,
 
 
 def executar_email(config: Mapping[str, TIPO_CONFIG], saida: Path,
-                   caminho_estado: Path, logger: Logger) -> ResultadoEtapa:
+                   caminho_estado: Path, logger: Logger, *, isolado: bool = True) -> ResultadoEtapa:
     try:
         validar_smtp_local(config)
         with bloquear_execucao(caminho_estado):
             destino = f"{str(config['SMTP_HOST']).lower()}:{config['SMTP_PORTA']}"
             estado = EstadoExecucao(caminho_estado, destino, dominio="email")
+            aviso = ""
+            if isolado and (caminho_estado.parent / "tudo_incompleto").exists():
+                aviso = "Última execução integrada incompleta. Estas saídas podem ser anteriores ou parciais.\n\n"
             mensagem, chave = montar_mensagem(saida, str(config["EMAIL_REMETENTE"]),
-                                              str(config["EMAIL_DESTINATARIO"]))
+                                              str(config["EMAIL_DESTINATARIO"]), aviso=aviso)
             return _enviar(config, mensagem, chave, estado, logger)
     except (ErroEstado, ValueError, OSError, csv.Error, BadZipFile, InvalidFileException,
             ParseError, KeyError, TypeError):

@@ -1,5 +1,7 @@
 """Estado local com exclusão entre processos e gravação atômica."""
 
+from collections.abc import Iterator
+
 from contextlib import contextmanager
 from hashlib import sha256
 import json
@@ -17,7 +19,7 @@ _travas_locais = local()
 
 
 @contextmanager
-def bloquear_execucao(caminho: Path):
+def bloquear_execucao(caminho: Path) -> Iterator[None]:
     caminho = caminho.resolve()
     ativas = getattr(_travas_locais, "caminhos", set())
     if caminho in ativas:
@@ -32,7 +34,7 @@ def bloquear_execucao(caminho: Path):
 
 
 @contextmanager
-def _trava_sistema(caminho: Path):
+def _trava_sistema(caminho: Path) -> Iterator[None]:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     # A trava pertence ao processo. O SO a libera mesmo após encerramento forçado.
     with caminho.with_suffix(".lock").open("a+b") as arquivo:

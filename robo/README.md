@@ -93,6 +93,10 @@ A suíte usa dados temporários e dublês dos serviços. A integração é verif
 
 ## Decisões e limitações
 
+Se o e-mail isolado for enviado enquanto existir o marcador de tentativa incompleta, o próprio corpo alerta o destinatário de que as saídas podem ser anteriores ou parciais. A deduplicação continua baseada nos resultados e nos destinatários.
+
+O servidor simulado mantém lançamentos, protocolos e sessões em memória. Mesmo um reinício **sem** `--reset` preserva os arquivos de registro, mas perde esses índices. Na fiscalização, um comprovante passou de HTTP 200 a 404 no mesmo endereço. Confira o estado dos sistemas antes de retomar. O JSON local e os arquivos EML sobrevivem ao reinício.
+
 | Decisão adotada | Alternativa descartada | Motivo |
 |---|---|---|
 | Módulos por etapa com orquestração em `main.py` | Script único com integrações carregadas na abertura | Permite testar regras isoladamente e executar e-mail sem carregar Selenium. |

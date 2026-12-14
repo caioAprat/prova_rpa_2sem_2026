@@ -40,7 +40,10 @@ def executar_comando(comando: str, etapas: Mapping[str, Etapa], *,
             if _marcador_tudo(Path(__file__).resolve().parent).exists():
                 print("email: última tentativa de tudo incompleta. As saídas podem ser anteriores ou parciais.",
                       file=sys.stderr)
-        resultado = etapa()
+        if comando == "email" and etapa is _executar_email:
+            resultado = _executar_email(isolado=validar_fluxo)
+        else:
+            resultado = etapa()
     except ErroConfiguracao as erro:
         print(erro, file=sys.stderr)
         return 2
@@ -248,7 +251,7 @@ def _executar_desktop() -> ResultadoEtapa:
     return executar_desktop(config, saida, logger.getChild("desktop"))
 
 
-def _executar_email() -> ResultadoEtapa:
+def _executar_email(*, isolado: bool = True) -> ResultadoEtapa:
     from modules.email_resumo import executar_email
     from modules.logs import configurar_logging
 
@@ -257,7 +260,7 @@ def _executar_email() -> ResultadoEtapa:
     config = carregar_configuracao("email")
     logger = configurar_logging(saida / "logs" / "robo.log",
                                 segredos=[str(config["SMTP_USUARIO"]), str(config["SMTP_SENHA"])])
-    return executar_email(config, saida, robo / "estado" / "estado.json", logger.getChild("email"))
+    return executar_email(config, saida, robo / "estado" / "estado.json", logger.getChild("email"), isolado=isolado)
 
 
 def main(argv: Sequence[str] | None = None, *, etapas: Mapping[str, Etapa] | None = None) -> int:

@@ -1,6 +1,9 @@
 """Portal de fornecedores operado pela interface do navegador."""
 
-from collections.abc import Callable, Mapping
+from selenium.webdriver.remote.webdriver import WebDriver
+from selenium.webdriver.remote.webelement import WebElement
+
+from collections.abc import Callable, Iterable, Mapping
 import csv
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
@@ -60,7 +63,7 @@ class Pendencia:
         return sha256(json.dumps((*self.linha(), centro), ensure_ascii=False).encode()).hexdigest()
 
 
-def abrir_navegador():
+def abrir_navegador() -> WebDriver:
     """Usa somente um driver preexistente, sem ativar downloads do Selenium Manager."""
     configurado = environ.get("PORTAL_WEBDRIVER")
     cache = Path.home() / ".cache" / "selenium"
@@ -83,7 +86,7 @@ def abrir_navegador():
     return classe(service=servico(executable_path=str(caminho.resolve())), options=opcoes)
 
 
-def _visivel(css: str):
+def _visivel(css: str) -> Callable:
     condicao = EC.visibility_of_element_located((By.CSS_SELECTOR, css))
 
     def encontrar(driver):
@@ -94,11 +97,11 @@ def _visivel(css: str):
     return encontrar
 
 
-def _sessao_expirada(driver) -> bool:
+def _sessao_expirada(driver: WebDriver) -> bool:
     return bool(driver.find_elements(*LOGIN))
 
 
-def login(driver, espera: WebDriverWait, url: str, usuario: str, senha: str) -> None:
+def login(driver: WebDriver, espera: WebDriverWait, url: str, usuario: str, senha: str) -> None:
     driver.get(url)
     espera.until(_visivel("#usuario")).send_keys(usuario)
     espera.until(_visivel("#senha")).send_keys(senha)
@@ -116,7 +119,7 @@ def login(driver, espera: WebDriverWait, url: str, usuario: str, senha: str) -> 
         raise ErroPortal("Login recusado pelo portal.")
 
 
-def _pagina(driver, espera: WebDriverWait, atual: int, anterior=None) -> tuple[int, int]:
+def _pagina(driver: WebDriver, espera: WebDriverWait, atual: int, anterior: WebElement | None = None) -> tuple[int, int]:
     def carregada(d):
         if _sessao_expirada(d):
             raise ErroPortal("Sessão expirada durante a leitura.")
@@ -137,11 +140,11 @@ def _pagina(driver, espera: WebDriverWait, atual: int, anterior=None) -> tuple[i
     return espera.until(carregada)
 
 
-def _texto(linha, classe: str) -> str:
+def _texto(linha: WebElement, classe: str) -> str:
     return " ".join(linha.find_element(By.CSS_SELECTOR, f"td.{classe}").text.split())
 
 
-def coletar_pendencias(driver, espera: WebDriverWait) -> list[Pendencia]:
+def coletar_pendencias(driver: WebDriver, espera: WebDriverWait) -> list[Pendencia]:
     numero_pagina, total = _pagina(driver, espera, 1)
     itens = {}
     while True:
@@ -164,7 +167,7 @@ def coletar_pendencias(driver, espera: WebDriverWait) -> list[Pendencia]:
             raise ErroPortal("Total de páginas mudou durante a leitura.")
 
 
-def _texto_aguardado(css: str):
+def _texto_aguardado(css: str) -> Callable:
     def ler(driver):
         elemento = _visivel(css)(driver)
         return elemento.text.strip() if elemento else False
@@ -172,7 +175,7 @@ def _texto_aguardado(css: str):
 
 
 def aprovar(
-    driver, espera: WebDriverWait, url: str, item: Pendencia, centro: str, ra: str,
+    driver: WebDriver, espera: WebDriverWait, url: str, item: Pendencia, centro: str, ra: str,
     iniciar: Callable[[], None], confirmar: Callable[[str], None],
 ) -> None:
     destino = urlsplit(item.link)
@@ -302,7 +305,7 @@ def invalidar_saidas(saida: Path) -> None:
         (saida / nome).unlink(missing_ok=True)
 
 
-def _gravar(saida: Path, nome: str, linhas) -> None:
+def _gravar(saida: Path, nome: str, linhas: Iterable[tuple[str, ...]]) -> None:
     saida.mkdir(parents=True, exist_ok=True)
     temp = saida / f"{nome}.tmp"
     try:
